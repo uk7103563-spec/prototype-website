@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Systemic Risk Stress-Tester — Admin Portal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Updated styles to match index.html for a better look */
+    body { background: linear-gradient(180deg,#070a10,#05060a); color:#e6eef8; font-family:Inter, sans-serif; }
+    .glass { background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); backdrop-filter: blur(8px); }
+    .bigX { font-size:1.1em; font-weight:800; }
+    .mono { font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, monospace; }
+  </style>
+</head>
+<body class="min-h-screen flex">
+
+  <aside class="w-72 glass flex flex-col justify-between">
+    <div class="p-6">
+      <div class="flex items-center gap-3 mb-10">
+        <div class="w-12 h-12 bg-gradient-to-br from-blue-400 to-indigo-500 flex items-center justify-center rounded-xl shadow-lg">
+          <span class="text-xl font-extrabold text-white">AI</span>
+        </div>
+        <div>
+          <h2 class="text-xl font-bold">Risk Stress-Tester</h2>
+          <p class="text-xs text-slate-400">Admin Console</p>
+        </div>
+      </div>
+      
+      <nav class="space-y-2">
+        <a href="index.html" class="flex items-center gap-3 p-3 rounded-lg text-slate-300 hover:bg-slate-800 transition duration-150">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 4h4M9 21h6"></path></svg>
+          Stress Tester App
+        </a>
+        <div class="flex items-center gap-3 p-3 rounded-lg bg-slate-800 text-blue-400 font-semibold cursor-default">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.5V4m0 16v-.5m8.49-3.99l-.35-.35M3.85 7.85l-.35-.35m0 12.34l.35-.35m12.34 0l.35-.35M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+          Logs & Activity
+        </div>
+      </nav>
+    </div>
+
+    <div class="p-6">
+      <p class="text-xs text-slate-500">System Activity is Monitored.</p>
+    </div>
+  </aside>
+
+  <main class="flex-1 p-8 overflow-y-auto">
+    <div class="max-w-7xl mx-auto">
+      <div class="flex justify-between items-center mb-6">
+        <h1 class="text-2xl font-bold">System Log Audit</h1>
+        <div class="space-x-4">
+          <button id="exportBtn" class="bg-gray-600 hover:bg-gray-700 text-white text-sm font-medium py-2 px-4 rounded-lg transition duration-150">
+            Export Logs (.json)
+          </button>
+          <button id="clearBtn" class="bg-red-600 hover:bg-red-700 text-white text-sm font-medium py-2 px-4 rounded-lg transition duration-150">
+            Clear All Logs
+          </button>
+        </div>
+      </div>
+
+      <div id="logsContainer" class="space-y-4">
+        <p class="text-slate-500">Loading system activity...</p>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // FIX: Using an absolute URL in fetch calls is unsafe for different environments. 
+    // We should use relative path or infer the base URL. For this self-contained environment, 
+    // we use a relative path /api/logs which the server.js will handle.
+    const API_BASE = (location.protocol === 'file:') ? 'http://localhost:3000' : ''; 
+
+    function formatLogEntry(log) {
+    let summary = "N/A";
+    let details = [];
+    const time = new Date(log.time).toLocaleString();
+
+    switch(log.event) {
+        case 'SERVER_START':
+            summary = `<span class="text-indigo-400">SERVER INIT</span>: ${log.message}`;
+            details.push({ key: 'Message', value: log.message, fullLine: true });
+            break;
+        case 'AUTH_ATTEMPT_FAIL':
+            summary = `<span class="text-red-400">UNAUTHORIZED ACCESS ATTEMPT</span> by user <span class="mono">${log.user}</span>`;
+            details.push({ key: 'Target View', value: log.view });
+            details.push({ key: 'Key Used', value: log.key.substring(0, 4) + '...'});
+            details.push({ key: 'User Agent', value: log.userAgent, fullLine: true });
+            details.push({ key: 'Location', value: log.lat && log.lon ? `${log.lat.toFixed(2)}, ${log.lon.toFixed(2)}` : 'Unknown' });
+            details.push({ key: 'IP', value: log.ip });
+            break;
+        case 'AUTH_ATTEMPT_SUCCESS':
+            summary = `<span class="text-green-400">AUTHORIZED ACCESS</span> by user <span class="mono">${log.user}</span>`;
+            details.push({ key: 'Key Used', value: log.key.substring(0, 4) + '...'});
+            details.push({ key: 'User Agent', value: log.userAgent, fullLine: true });
+            details.push({ key: 'Location', value: log.lat && log.lon ? `${log.lat.toFixed(2)}, ${log.lon.toFixed(2)}` : 'Unknown' });
+            details.push({ key: 'IP', value: log.ip });
+            break;
+        case 'EXPLOIT_ACCESS':
+            summary = `<span class="text-yellow-400 bigX">EXPLOIT SUCCESS</span>: Token-based secret data access`;
+            details.push({ key: 'Token Used', value: log.token.substring(0, 10) + '...', fullLine: true });
+            details.push({ key: 'Exploit Type', value: 'Privileged Token' });
+            details.push({ key: 'User Agent', value: log.userAgent, fullLine: true });
+            details.push({ key: 'Location', value: log.lat && log.lon ? `${log.lat.toFixed(2)}, ${log.lon.toFixed(2)}` : 'Unknown' });
+            details.push({ key: 'IP', value: log.ip });
+            break;
+        case 'DOWNLOAD_ATTEMPT':
+            summary = `<span class="text-blue-400">DATA EXFILTRATION ATTEMPT</span>: User clicked 'Download' in modal.`;
+            details.push({ key: 'Note', value: log.note, fullLine: true });
+            details.push({ key: 'Location', value: log.lat && log.lon ? `${log.lat.toFixed(2)}, ${log.lon.toFixed(2)}` : 'Unknown' });
+            details.push({ key: 'IP', value: log.ip });
+            break;
+        case 'VIEW_PROFILE':
+        case 'ACTION':
+            summary = `<span class="text-slate-300">USER ACTIVITY</span>: ${log.profileName} viewed (Price: ${log.price})`;
+            details.push({ key: 'Profile ID', value: log.profileId });
+            details.push({ key: 'Price', value: log.price });
+            details.push({ key: 'Action', value: log.action || 'view' });
+            details.push({ key: 'User Agent', value: log.userAgent, fullLine: true });
+            break;
+        case 'LOCATION_FAIL':
+            summary = `<span class="text-red-600">LOCATION ERROR</span>: ${log.message}`;
+            details.push({ key: 'Error Code', value: log.error });
+            details.push({ key: 'Message', value: log.message, fullLine: true });
+            details.push({ key: 'User Agent', value: log.userAgent, fullLine: true });
+            break;
+        default:
+            summary = `<span class="text-gray-400">OTHER EVENT</span>: ${log.event}`;
+            details.push({ key: 'Raw Log', value: JSON.stringify(log).substring(0, 150) + '...', fullLine: true });
+            break;
+    }
+    
+    let html = `<div class="glass p-4 rounded-xl shadow-lg">
+        <div class="flex justify-between items-start border-b border-slate-700 pb-2 mb-2">
+            <p class="font-medium text-lg">${summary}</p>
+            <p class="text-xs text-slate-500 mono">${time}</p>
+        </div>
+        <div class="text-sm">`;
+
+    details.forEach(d => {
+        if (d.fullLine) {
+            html += `<div class="pt-1"><span class="text-slate-500">${d.key}:</span> <span class="${d.class||'text-slate-300'}">${d.value}</span></div>`;
+        } else {
+            html += `<div class="inline-block w-1/2 pt-1"><span class="text-slate-500">${d.key}:</span> <span class="${d.class||'text-slate-300'}">${d.value}</span></div>`;
+        }
+    });
+
+    return { html, summary };
+}
+
+
+let pollInt=null;
+function startPolling(){
+  if(pollInt) clearInterval(pollInt);
+  // Poll every 5 seconds to update logs
+  pollInt=setInterval(loadLogs,5000);
+}
+
+async function loadLogs() {
+  const container = document.getElementById('logsContainer');
+  try {
+    const res = await fetch(`${API_BASE}/api/logs`);
+    const data = await res.json();
+    
+    if (data.success && data.logs) {
+      container.innerHTML = data.logs.map(log => formatLogEntry(log).html).join('');
+      if (data.logs.length === 0) {
+        container.innerHTML = '<p class="text-slate-500">No logs recorded yet. Waiting for system activity...</p>';
+      }
+    } else {
+      container.innerHTML = `<p class="text-red-400">Error loading logs: ${data.message || 'Unknown error'}</p>`;
+    }
+  } catch (error) {
+    // This catches network errors when server is not running
+    container.innerHTML = `<p class="text-red-400">Connection Error. Ensure server.js is running. (${error.message})</p>`;
+    // Stop polling if connection fails
+    if(pollInt) clearInterval(pollInt);
+  }
+}
+
+
+document.getElementById("exportBtn").onclick = async ()=>{\r\n  // FIX: Using absolute URL in fetch calls
+  const res = await fetch(`${API_BASE}/api/logs`).then(r=>r.json());
+  const blob = new Blob([JSON.stringify(res.logs,null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob); const a=document.createElement("a");
+  a.href=url; a.download="hacker_logs.json"; a.click(); URL.revokeObjectURL(url);
+};
+
+// UPDATED: Now sends a POST request to the new /api/logs/clear endpoint
+document.getElementById("clearBtn").onclick = async ()=> {
+  if (confirm("Are you sure you want to clear ALL system logs? This action is irreversible.")) {
+    try {
+      // NOTE: Using POST for an action that changes server state
+      await fetch(`${API_BASE}/api/logs/clear`, { method: 'POST' });
+      loadLogs();
+    } catch (error) {
+      alert("Failed to connect to server to clear logs."); // Using alert here for admin failure only
+    }
+  }
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+    loadLogs();
+    startPolling();
+});
+
+  </script>
+</body>
+</html>
